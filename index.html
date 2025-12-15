@@ -3,10 +3,10 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Pixel Gift Chase</title>
+<title>Lego Gift Game</title>
 <style>
-  body { margin:0; background:black; overflow:hidden; }
-  canvas { display:block; image-rendering: pixelated; }
+body { margin:0; background:black; overflow:hidden; touch-action:none; }
+canvas { display:block; image-rendering: pixelated; }
 </style>
 </head>
 <body>
@@ -15,62 +15,123 @@
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
 
-let player = { x:100, y:100, size:28, speed:3 };
-let gift = { x:400, y:200, size:54, vx:2, vy:2 };
+let player = { x:0, y:0, size:28, speed:3, step:0 };
+let gift = { x:0, y:0, size:54, vx:2, vy:2, step:0 };
 
 function resizeCanvas(){
-  canvas.width = window.innerWidth;
-  canvas.height = window.innerHeight;
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
 }
 window.addEventListener('resize', resizeCanvas);
 resizeCanvas();
 
-const keys = {};
-window.addEventListener('keydown', e => keys[e.key] = true);
-window.addEventListener('keyup', e => keys[e.key] = false);
-
-function update(){
-  if(keys['ArrowUp']) player.y -= player.speed;
-  if(keys['ArrowDown']) player.y += player.speed;
-  if(keys['ArrowLeft']) player.x -= player.speed;
-  if(keys['ArrowRight']) player.x += player.speed;
-
-  // границы
-  player.x = Math.max(0, Math.min(canvas.width - player.size, player.x));
-  player.y = Math.max(0, Math.min(canvas.height - player.size, player.y));
-
-  // подарок убегает
-  gift.x += gift.vx;
-  gift.y += gift.vy;
-
-  if(gift.x <=0 || gift.x >= canvas.width - gift.size) gift.vx *= -1;
-  if(gift.y <=0 || gift.y >= canvas.height - gift.size) gift.vy *= -1;
-
-  // столкновение
-  if(player.x < gift.x + gift.size && player.x + player.size > gift.x &&
-     player.y < gift.y + gift.size && player.y + player.size > gift.y){
-       alert('Поймали подарок!');
-       resetPositions();
-  }
+function clamp(obj){
+    obj.x = Math.max(0, Math.min(canvas.width - obj.size, obj.x));
+    obj.y = Math.max(0, Math.min(canvas.height - obj.size, obj.y));
 }
 
-function draw(){
-  ctx.clearRect(0,0,canvas.width,canvas.height);
-  ctx.fillStyle='yellow';
-  ctx.fillRect(player.x, player.y, player.size, player.size);
-  ctx.fillStyle='red';
-  ctx.fillRect(gift.x, gift.y, gift.size, gift.size);
-}
-
-function loop(){
-  update();
-  draw();
-  requestAnimationFrame(loop);
+function randomPosition(size){
+    const margin = 60;
+    return {
+        x: margin + Math.random() * (canvas.width - size - 2*margin),
+        y: margin + Math.random() * (canvas.height - size - 2*margin)
+    };
 }
 
 function resetPositions(){
-  player.x = 50; player.y = 50;
-  gift.x = 400; gift.y = 200;
+    let p, g, dist;
+    do{
+        p = randomPosition(player.size);
+        g = randomPosition(gift.size);
+        dist = Math.hypot(p.x - g.x, p.y - g.y);
+    } while(dist < Math.min(canvas.width, canvas.height) * 0.6);
+
+    player.x = p.x; player.y = p.y;
+    gift.x = g.x; gift.y = g.y;
+    gift.vx = Math.random()<0.5?-2:2;
+    gift.vy = Math.random()<0.5?-2:2;
+    player.step = 0;
+    gift.step = 0;
+}
+
+// ================= INPUT =================
+const keys = {};
+window.addEventListener('keydown', e=> keys[e.key] = true);
+window.addEventListener('keyup', e=> keys[e.key] = false);
+
+resetPositions();
+
+// ================= UPDATE & DRAW =================
+function update(){
+    // движение игрока
+    let moving=false;
+    if(keys['ArrowUp']) { player.y -= player.speed; moving=true; }
+    if(keys['ArrowDown']) { player.y += player.speed; moving=true; }
+    if(keys['ArrowLeft']) { player.x -= player.speed; moving=true; }
+    if(keys['ArrowRight']) { player.x += player.speed; moving=true; }
+
+    clamp(player);
+    if(moving) player.step += 0.2;
+
+    // движение подарка
+    gift.x += gift.vx;
+    gift.y += gift.vy;
+    gift.step += 0.2;
+    if(gift.x <=0 || gift.x >= canvas.width - gift.size) gift.vx *= -1;
+    if(gift.y <=0 || gift.y >= canvas.height - gift.size) gift.vy *= -1;
+    clamp(gift);
+
+    // столкновение
+    if(player.x < gift.x + gift.size && player.x + player.size > gift.x &&
+       player.y < gift.y + gift.size && player.y + player.size > gift.y){
+        alert('Поймали подарок!');
+        resetPositions();
+    }
+}
+
+function drawPlayer(){
+    // тело
+    ctx.fillStyle='yellow';
+    ctx.fillRect(player.x, player.y, player.size, player.size);
+
+    // руки (двигаются при шаге)
+    const s = Math.sin(player.step*3)*4;
+    ctx.fillStyle='orange';
+    ctx.fillRect(player.x-5, player.y+5+s, 5, 12); // левая рука
+    ctx.fillRect(player.x+player.size, player.y+5-s, 5, 12); // правая рука
+
+    // ноги
+    ctx.fillStyle='blue';
+    ctx.fillRect(player.x+3, player.y+player.size, 8, 12+s);
+    ctx.fillRect(player.x+player.size-11, player.y+player.size, 8, 12-s);
+}
+
+function drawGift(){
+    ctx.fillStyle='red';
+    ctx.fillRect(gift.x, gift.y, gift.size, gift.size);
+
+    // руки
+    const s = Math.sin(gift.step*3)*4;
+    ctx.fillStyle='pink';
+    ctx.fillRect(gift.x-6, gift.y+10+s, 6, 14);
+    ctx.fillRect(gift.x+gift.size, gift.y+10-s, 6, 14);
+
+    // ноги
+    ctx.fillStyle='gray';
+    ctx.fillRect(gift.x+8, gift.y+gift.size+s, 8, 14);
+    ctx.fillRect(gift.x+gift.size-16, gift.y+gift.size-s, 8, 14);
+}
+
+function draw(){
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    drawPlayer();
+    drawGift();
+}
+
+function loop(){
+    update();
+    draw();
+    requestAnimationFrame(loop);
 }
 
 loop();
